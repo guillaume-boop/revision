@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Séance 1 — Bases du NLP &amp; rappels ML</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="inner">
+  <a class="brand" href="index.html">Intro aux LLMs — Révisions</a>
+  <a class="active" href="seance1.html">S1</a>
+  <a href="seance2.html">S2</a>
+  <a href="seance3.html">S3</a>
+  <a href="seance4.html">S4</a>
+  <a href="seance5.html">S5</a>
+  <a href="qcm.html">QCM</a>
+</div></header>
+
+<div class="wrap">
+  <div class="kicker">Séance 1</div>
+  <h1>Du NLP symbolique aux Transformers</h1>
+  <p class="lede">Bases du traitement automatique du langage + rappels de machine learning.</p>
+
+  <h2>1. Pourquoi le langage est difficile</h2>
+  <p>Le sens n'est pas contenu dans les mots seuls : il dépend de la syntaxe, du contexte discursif, de la situation d'énonciation, des connaissances du monde et des intentions du locuteur.</p>
+  <div class="scroll-x"><table>
+    <tr><th>Type d'ambiguïté</th><th>Exemple</th><th>Le problème</th></tr>
+    <tr><td>Lexicale</td><td>« Donne-moi la batterie. »</td><td>Instrument de musique ou pile électrique ?</td></tr>
+    <tr><td>Syntaxique</td><td>« J'ai vu l'homme avec les jumelles. »</td><td>Qui a les jumelles ?</td></tr>
+    <tr><td>Connaissance du monde</td><td>« Marc s'est assis, a regardé le menu. »</td><td>Sous-entendu : il est au restaurant</td></tr>
+    <tr><td>Culturelle</td><td>« C'est pas mal. »</td><td>En français familier : c'est bien !</td></tr>
+    <tr><td>Ironie / sarcasme</td><td>Après 2h de retard : « Super, t'es vraiment ponctuel. »</td><td>Sens littéral ≠ sens réel</td></tr>
+    <tr><td>Pragmatique</td><td>« Tu peux ouvrir la fenêtre ? »</td><td>Demande, pas question sur la capacité</td></tr>
+  </table></div>
+  <div class="note">
+    <strong>À retenir :</strong> les LLMs modernes produisent une représentation <em>différente</em> du même mot selon son contexte
+    (« la batterie est déchargée » vs « la batterie est facile à apprendre »). C'est <b>la</b> grande avancée par rapport aux
+    représentations décontextualisées d'avant les Transformers — mais ça ne suffit pas toujours à capturer les subtilités
+    sociales, culturelles et conversationnelles.
+  </div>
+
+  <h2>2. Tokens</h2>
+  <p>Un <b>token</b> = l'unité de base que le modèle traite. Ce n'est pas forcément un mot.</p>
+  <div class="scroll-x"><table>
+    <tr><th>Découpage</th><th>Résultat sur « J'adore ce cours ! »</th><th>Problème</th></tr>
+    <tr><td>Par mot</td><td><code>[J', adore, ce, cours, !]</code></td><td>Mots rares, néologismes, formes fléchies, OOV</td></tr>
+    <tr><td>Par caractère</td><td><code>[J, ', a, d, o, r, e, …]</code></td><td>Séquences très longues, peu de sémantique</td></tr>
+    <tr><td>Par sous-mot (BPE)</td><td><code>[J', ador, ##e, ce, cours, !]</code></td><td>✅ le bon compromis</td></tr>
+  </table></div>
+  <p>Les LLMs modernes utilisent tous le <b>sous-mot</b> (BPE, WordPiece, SentencePiece), avec des vocabulaires de <b>30k à 100k</b> tokens.</p>
+  <pre><code>"ChatGPT" → ["Chat", "G", "PT"]   # mot inconnu → décomposé
+"courons" → ["cour", "ons"]       # morphologie préservée</code></pre>
+
+  <h2>3. Normalisation : stemming vs lemmatisation</h2>
+  <div class="scroll-x"><table>
+    <tr><th></th><th>Stemming</th><th>Lemmatisation</th></tr>
+    <tr><td>Principe</td><td>Couper la fin selon des règles fixes</td><td>Trouver la forme canonique (lemme)</td></tr>
+    <tr><td>Contexte grammatical</td><td>Ignoré</td><td>Pris en compte</td></tr>
+    <tr><td>Exemple</td><td>courais / courons / courir → <code>cour</code> (pas un vrai mot)</td><td>courais / courons / courir → <code>courir</code></td></tr>
+    <tr><td>Coût</td><td>Rapide, approximatif</td><td>Coûteux (analyse syntaxique)</td></tr>
+  </table></div>
+  <p>Autre exemple : « meilleures », « meilleur » → lemme <code>bon</code>. Librairie recommandée : <b>spaCy</b>.</p>
+  <div class="note">
+    <strong>Piège classique (Quiz 1 du cours) :</strong> le lemme de « allées » dans « <em>les allées du parc</em> » est <b>allée</b>
+    (nom commun → singulier). Si c'était le participe passé (« elles sont allées »), le lemme serait <b>aller</b>.
+    Le contexte grammatical change le lemme.
+  </div>
+
+  <h2>4. Stop words &amp; expressions régulières</h2>
+  <p><b>Stop words</b> : mots si fréquents qu'ils ne portent pas de sens discriminant (« le », « de », « et », « un »). Souvent retirés en pré-traitement — <em>mais pas toujours</em> : dans « Être ou ne pas être », les stop words portent tout le sens.</p>
+  <pre><code># spaCy
+[token for token in doc if not token.is_stop]
+
+# regex
+re.findall(r'\d{2}-\d{2}-\d{2}-\d{2}-\d{2}', texte)  # téléphones
+re.findall(r'[\w.-]+@[\w.-]+\.\w+', texte)           # emails</code></pre>
+
+  <h2>5. La loi de Zipf</h2>
+  <p>Dans toute langue humaine, le mot de rang <em>n</em> apparaît environ <em>n</em> fois moins souvent que le premier : le mot le plus fréquent apparaît ~2× plus que le 2<sup>e</sup>, ~3× plus que le 3<sup>e</sup>…</p>
+  <pre><code>Rang 1   : "le" → ~7 % de tous les tokens
+Rang 2   : "de" → ~3.5 %
+Rang 10  : "un" → ~0.7 %
+Rang 100 :      → très rare</code></pre>
+  <p>Conséquences : ~<b>100 mots couvrent ~50 %</b> de tout texte ; la grande majorité du vocabulaire est très rare ; les modèles doivent gérer des données <b>très déséquilibrées</b>.</p>
+
+  <h2>6. Rappels Machine Learning</h2>
+  <h3>Le modèle</h3>
+  <p>Un modèle ML = une fonction paramétrique <code>ŷ = f(x ; θ)</code> : <code>x</code> l'entrée, <code>ŷ</code> la prédiction, <code>θ</code> les paramètres (poids) — des millions voire des milliards de variables à calibrer. <b>Apprendre = trouver les θ qui minimisent l'écart entre ŷ et la vraie réponse y.</b></p>
+
+  <h3>La fonction de perte (loss)</h3>
+  <p>Pour une classification binaire (spam / non-spam) on utilise la <b>cross-entropy</b>. Plus la perte est faible, mieux le modèle prédit. Objectif : trouver θ minimisant L sur les données d'entraînement.</p>
+
+  <h3>Descente de gradient</h3>
+  <p>La perte d'un réseau de neurones est complexe, non linéaire et multidimensionnelle : impossible de résoudre « dérivée = 0 » analytiquement. On se déplace donc itérativement dans la direction qui réduit la perte :</p>
+  <pre><code>θ ← θ − η · ∇L(θ)
+
+η       = learning rate (hyperparamètre crucial)
+∇L(θ)   = gradient = direction de la pente ASCENDANTE
+−∇L(θ)  = donc on avance dans la direction opposée</code></pre>
+  <p><em>Analogie :</em> dans le brouillard sur une montagne, à chaque pas on regarde la pente sous ses pieds et on avance dans la direction la plus raide vers le bas.</p>
+
+  <h3>Rétropropagation</h3>
+  <pre><code>Forward pass :
+  x → [Couche 1] → [Couche 2] → [Couche 3] → ŷ → L
+
+Backward pass (règle de la chaîne) :
+  ∂L/∂θ₁ ← ∂L/∂θ₂ ← ∂L/∂θ₃ ← ∂L/∂ŷ</code></pre>
+  <p>La règle de la chaîne calcule les gradients couche par couche, <b>de la sortie vers l'entrée</b>. PyTorch / TensorFlow le font automatiquement (autograd).</p>
+
+  <h3>Surapprentissage (overfitting)</h3>
+  <p>Le modèle mémorise les données d'entraînement au lieu d'en apprendre les patterns.</p>
+  <div class="scroll-x"><table>
+    <tr><th></th><th>Train accuracy</th><th>Test accuracy</th></tr>
+    <tr><td>Bon modèle</td><td>92 %</td><td>89 %</td></tr>
+    <tr><td>Overfitting</td><td>99 %</td><td>62 %</td></tr>
+  </table></div>
+  <p>Solutions : <b>Dropout</b> (désactiver des neurones aléatoirement à l'entraînement), <b>weight decay</b> (pénaliser les poids trop grands), <b>early stopping</b> (arrêter quand la validation stagne), et surtout <b>plus de données</b> — plus diverses et représentatives — le remède le plus efficace.</p>
+
+  <h2>Auto-test express</h2>
+  <div class="card">
+    <ol>
+      <li>Différence entre un token et un mot ?</li>
+      <li>Quelle technique donne la forme canonique d'un mot en tenant compte de sa catégorie grammaticale ?</li>
+      <li>Pourquoi retire-t-on les stop words — et quand ne faut-il pas le faire ?</li>
+      <li>Écrivez la règle de mise à jour de la descente de gradient et nommez chaque terme.</li>
+      <li>Un modèle fait 99 % en train et 62 % en test : diagnostic et deux solutions ?</li>
+    </ol>
+    <p style="margin:14px 0 0"><a class="btn" href="qcm.html?s=1">S'entraîner sur la séance 1 →</a></p>
+  </div>
+
+  <footer><a href="index.html">← Retour au sommaire</a> · <a href="seance2.html">Séance 2 →</a></footer>
+</div>
+</body>
+</html>

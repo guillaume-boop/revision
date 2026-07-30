@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QCM — Introduction aux LLMs</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="inner">
+  <a class="brand" href="index.html">Intro aux LLMs — Révisions</a>
+  <a href="seance1.html">S1</a>
+  <a href="seance2.html">S2</a>
+  <a href="seance3.html">S3</a>
+  <a href="seance4.html">S4</a>
+  <a href="seance5.html">S5</a>
+  <a class="active" href="qcm.html">QCM</a>
+</div></header>
+
+<div class="wrap">
+
+  <!-- ===== ÉCRAN DE CONFIGURATION ===== -->
+  <section id="setup">
+    <div class="kicker">Entraînement</div>
+    <h1>QCM d'entraînement</h1>
+    <p class="lede"><span id="total-count">…</span> questions couvrant les 5 séances, avec correction expliquée.</p>
+
+    <fieldset style="margin-top:26px">
+      <legend>Séances</legend>
+      <div class="checks" id="seance-checks">
+        <label class="chk"><input type="checkbox" value="1" checked> Séance 1 — Bases NLP &amp; ML</label>
+        <label class="chk"><input type="checkbox" value="2" checked> Séance 2 — Embeddings &amp; Transformer</label>
+        <label class="chk"><input type="checkbox" value="3" checked> Séance 3 — Entraînement</label>
+        <label class="chk"><input type="checkbox" value="4" checked> Séance 4 — Usage &amp; RAG</label>
+        <label class="chk"><input type="checkbox" value="5" checked> Séance 5 — Agents &amp; raisonnement</label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Réglages</legend>
+      <div style="display:flex; gap:22px; flex-wrap:wrap; align-items:center">
+        <label>Nombre de questions
+          <select id="nb">
+            <option value="10">10</option>
+            <option value="20">20</option>
+            <option value="40" selected>40 (format examen)</option>
+            <option value="0">Toutes</option>
+          </select>
+        </label>
+        <label class="chk"><input type="checkbox" id="instant" checked> Correction immédiate</label>
+        <label class="chk"><input type="checkbox" id="shuffle-opts" checked> Mélanger les réponses</label>
+      </div>
+    </fieldset>
+
+    <p><button class="btn" id="start">Commencer →</button></p>
+    <p style="color:var(--muted); font-size:.9rem">Format réel de l'examen : 40 questions en 1 heure.</p>
+  </section>
+
+  <!-- ===== ÉCRAN QUIZ ===== -->
+  <section id="quiz" hidden>
+    <div class="bar"><i id="progress" style="width:0%"></i></div>
+    <div class="qhead">
+      <span id="counter"></span>
+      <span><span class="pill" id="tag"></span> &nbsp; <span id="running"></span></span>
+    </div>
+    <p class="qtext" id="qtext"></p>
+    <div id="options"></div>
+    <div id="feedback"></div>
+    <p><button class="btn" id="next" hidden>Suivant →</button>
+       <button class="btn ghost" id="abandon">Arrêter</button></p>
+  </section>
+
+  <!-- ===== ÉCRAN RÉSULTAT ===== -->
+  <section id="result" hidden>
+    <div class="kicker">Résultat</div>
+    <h1 style="margin-bottom:20px">Terminé</h1>
+    <div class="card" style="text-align:center; padding:28px">
+      <div class="score" id="score"></div>
+      <p id="score-pct" style="color:var(--muted); margin:8px 0 0"></p>
+      <p id="verdict" style="margin:14px 0 0; font-weight:600"></p>
+    </div>
+    <div id="by-seance"></div>
+    <p style="margin:22px 0">
+      <button class="btn" id="again">Nouveau QCM</button>
+      <a class="btn ghost" href="index.html">Revoir les fiches</a>
+    </p>
+    <h2>Correction détaillée</h2>
+    <div id="review"></div>
+  </section>
+
+  <footer>Banque de questions construite à partir des slides des 5 séances. <a href="index.html">Sommaire</a></footer>
+</div>
+
+<script src="questions.js"></script>
+<script src="quiz.js"></script>
+</body>
+</html>

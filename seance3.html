@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Séance 3 — Entraînement d'un LLM</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="inner">
+  <a class="brand" href="index.html">Intro aux LLMs — Révisions</a>
+  <a href="seance1.html">S1</a>
+  <a href="seance2.html">S2</a>
+  <a class="active" href="seance3.html">S3</a>
+  <a href="seance4.html">S4</a>
+  <a href="seance5.html">S5</a>
+  <a href="qcm.html">QCM</a>
+</div></header>
+
+<div class="wrap">
+  <div class="kicker">Séance 3</div>
+  <h1>Comment construit-on un LLM ?</h1>
+  <p class="lede">Tokenization → pré-entraînement → Chinchilla → instruction tuning → alignement.</p>
+
+  <h2>1. Tokenization</h2>
+  <p>Le tokenizer est la <b>porte d'entrée du modèle</b>. Ses choix de découpage ont un impact direct sur les performances, le coût d'inférence (plus de tokens = plus cher) et la qualité du traitement des différentes langues.</p>
+  <pre><code>"J'adore le foot"
+   ↓ tokenizer
+["J'", "adore", " le", " foot"] → [4083, 26576, 513, 6821]
+   ↓ embeddings
+[v₁, v₂, v₃, v₄]</code></pre>
+  <div class="note">
+    <strong>Le tokenizer est un objet entraîné, mais séparé du modèle :</strong> vocabulaire fixe appris une fois pour toutes,
+    sur un grand échantillon de texte, <em>avant</em> le pré-entraînement, puis utilisé en simple pré-traitement — jamais
+    ré-entraîné avec le modèle. Changer de tokenizer = ré-entraîner le modèle depuis zéro.
+    De nombreux comportements étranges des LLMs (orthographe, comptage, calcul) s'expliquent en partie par la tokenization.
+  </div>
+
+  <h3>Fertilité</h3>
+  <p><b>Fertilité = nombre de tokens / nombre de mots</b> pour un texte et un tokenizer donnés. Elle dépend du couple (tokenizer, texte) : à vocabulaire égal, plus une langue est morphologiquement riche et/ou mal représentée à l'entraînement, plus sa fertilité est élevée → séquences plus longues → coût d'inférence plus élevé et fenêtre de contexte remplie plus vite.</p>
+
+  <h3>BPE — Byte-Pair Encoding (Sennrich et al., 2016)</h3>
+  <p>Le plus répandu (GPT, LLaMA, Mistral). Entraînement :</p>
+  <ol>
+    <li>Partir du vocabulaire de caractères (ou d'octets)</li>
+    <li>Compter toutes les paires adjacentes dans le corpus</li>
+    <li>Fusionner <b>la paire la plus fréquente</b> → nouveau token</li>
+    <li>Répéter jusqu'à la taille de vocabulaire cible</li>
+  </ol>
+  <p>On obtient une liste <b>ordonnée</b> de règles de fusion, appliquées dans l'ordre à l'inférence.</p>
+  <pre><code>Encodons "aaabdaaabac" :
+{aa: 4, ab: 2, bd: 1, da: 1, ba: 1, ac: 1}  → règle 1 : aa → X   ⇒ "XabdXabac"
+{Xa: 2, ab: 2, bd: 1, dX: 1, ba: 1, ac: 1}  → règle 2 : ab → Y   ⇒ "XYdXYac"
+{XY: 2, Yd: 1, dX: 1, Ya: 1, ac: 1}         → règle 3 : XY → Z   ⇒ "ZdZac"
+{Zd, dZ, Za, ac} → toutes uniques → FIN
+
+Décodage : appliquer les règles dans l'ordre inverse.</code></pre>
+
+  <h3>Byte-level BPE</h3>
+  <p>Variante de GPT-2/3/4, RoBERTa, LLaMA : le vocabulaire de base = <b>les 256 octets</b>, ce qui couvre tout l'Unicode. <b>Jamais de token <code>[UNK]</code></b> : n'importe quel texte est représentable. Un BPE classique partirait d'un vocabulaire de caractères Unicode (~150 000) — trop grand et incomplet. En UTF-8, « é » = 2 octets (0xC3 0xA9), un emoji = 4 octets ; l'algorithme apprend à fusionner les octets fréquents.</p>
+
+  <h3>WordPiece</h3>
+  <p>Utilisé par BERT, DistilBERT, ELECTRA. Différence avec BPE : au lieu de fusionner la paire la plus fréquente, on fusionne celle qui <b>maximise la vraisemblance du corpus</b> — on fusionne <em>a</em> et <em>b</em> si les voir ensemble est plus probable que les voir séparément. Les sous-mots de continuation sont préfixés par <code>##</code> : <code>"playing" → ["play", "##ing"]</code>.</p>
+
+  <h3>SentencePiece (Kudo &amp; Richardson, 2018, Google)</h3>
+  <p>Bibliothèque servant à entraîner/appliquer les tokenizers de LLaMA et Mistral. Innovation : fonctionne <b>directement sur le texte brut, sans pré-tokenisation par espace</b>, en encodant l'espace comme un caractère <code>▁</code>.</p>
+  <pre><code>Word-level    : "New York" → ["New", "York"]
+SentencePiece : "New York" → ["▁New", "▁York"]</code></pre>
+  <p>Avantages : universel (chinois, japonais, thaï…), déterministe et <b>réversible</b> (on retrouve toujours le texte original).</p>
+
+  <h3>Comparatif</h3>
+  <div class="scroll-x"><table>
+    <tr><th>Modèle</th><th>Tokenizer</th><th>Taille vocab</th><th>Paramètres</th></tr>
+    <tr><td>GPT-2 (2019)</td><td>Byte-level BPE (gpt2)</td><td>50 257</td><td>124M – 1,5 Md</td></tr>
+    <tr><td>GPT-3 (2020)</td><td>Byte-level BPE (p50k_base)</td><td>50 281</td><td>125M – 175 Md</td></tr>
+    <tr><td>GPT-4 (2023)</td><td>Byte-level BPE (cl100k_base)</td><td>~100 000</td><td>non communiqué</td></tr>
+    <tr><td>GPT-5 (2025)</td><td>Byte-level BPE (o200k_base…)</td><td>~200 000</td><td>non communiqué</td></tr>
+    <tr><td>BERT</td><td>WordPiece</td><td>30 522</td><td>110M – 340M</td></tr>
+    <tr><td>LLaMA 1/2</td><td>SentencePiece (BPE)</td><td>32 000</td><td>7 – 70 Md</td></tr>
+    <tr><td>LLaMA 3</td><td>tiktoken (BPE)</td><td>128 256</td><td>8 – 405 Md</td></tr>
+    <tr><td>Mistral</td><td>SentencePiece (BPE)</td><td>32 000</td><td>7 Md</td></tr>
+  </table></div>
+  <p>La tendance est à la hausse (50k → 200k) : les grands vocabulaires améliorent la couverture multilingue et réduisent le nombre de tokens par phrase. Les <b>tokens spéciaux</b> sont propres à chaque modèle : <code>[BOS] [EOS] [PAD] [UNK]</code>, <code>&lt;|endoftext|&gt;</code>, <code>[INST]</code>…</p>
+
+  <h2>2. Pré-entraînement à grande échelle</h2>
+  <pre><code>[Texte brut du web]              [Données annotées / préférences]
+        ↓                                     ↓
+[Pré-entraînement] → [Modèle général] → [Fine-tuning] → [Assistant aligné]
+   (semaines/mois)                       (heures/jours)</code></pre>
+  <p>Pour un décodeur, la tâche est : <b>étant donné tous les tokens précédents, prédire le suivant</b> (Causal Language Modeling).</p>
+  <pre><code>Input : "Le chat est assis sur le"
+Cible : "tapis"</code></pre>
+  <p><b>Aucune annotation humaine</b> : la cible est déjà dans le texte, donc tout texte brut fournit gratuitement ses paires (input, cible). Ordres de grandeur : GPT-3 ≈ 300 milliards de tokens, LLaMA 3 ≈ 15 000 milliards.</p>
+  <p>Ce que le modèle apprend implicitement : grammaire, faits du monde, raisonnement, style et ton, relations entre concepts. <b>Mais les LLMs ne « savent » rien : ils modélisent ce qui est probable, pas ce qui est vrai.</b></p>
+
+  <h3>Les corpus</h3>
+  <div class="scroll-x"><table>
+    <tr><th>Corpus</th><th>Contenu</th><th>Taille</th></tr>
+    <tr><td>Common Crawl</td><td>Archive brute du web depuis 2008</td><td>plusieurs Po</td></tr>
+    <tr><td>C4 (Google)</td><td>Common Crawl filtré et nettoyé</td><td>~750 Go</td></tr>
+    <tr><td>The Pile (EleutherAI, 2020)</td><td>22 sous-corpus : livres, code, PubMed, ArXiv…</td><td>825 Go</td></tr>
+    <tr><td>FineWeb (Hugging Face, 2024)</td><td>Common Crawl filtré, déduplication poussée</td><td>15 000 Md tokens</td></tr>
+  </table></div>
+  <p>Pipeline de nettoyage typique : filtrage de langue → déduplication → filtrage qualité (heuristiques + classifieur) → suppression des PII → filtrage toxique/NSFW → mélange des sources (<em>data mixture</em>, proportions choisies à la main).</p>
+  <p>Deux risques concrets : la <b>contamination</b> (benchmarks fuités dans les données → scores gonflés) et le <b>droit d'auteur</b> (procès New York Times vs OpenAI, 2023 — question non tranchée).</p>
+
+  <h2>3. Les lois de Chinchilla</h2>
+  <p>Question : à budget de calcul fixé, vaut-il mieux un très grand modèle sur peu de données, ou un modèle plus petit sur beaucoup plus de données ?</p>
+  <div class="scroll-x"><table>
+    <tr><th></th><th>Kaplan et al. (2020, OpenAI)</th><th>Hoffmann et al. (2022, DeepMind)</th></tr>
+    <tr><td>Constat</td><td>La performance suit une loi de puissance (taille, données, calcul)</td><td>La méthodologie de Kaplan sous-estimait l'importance des données</td></tr>
+    <tr><td>Recommandation</td><td>Prioriser la <b>taille du modèle</b></td><td>Taille et nombre de tokens croissent <b>au même rythme</b></td></tr>
+    <tr><td>Règle</td><td>—</td><td><b>≈ 20 tokens d'entraînement par paramètre</b></td></tr>
+    <tr><td>Conséquence</td><td>GPT-3 (175B), Gopher (280B)</td><td>Ces modèles étaient <b>trop gros et sous-entraînés</b></td></tr>
+  </table></div>
+  <div class="scroll-x"><table>
+    <tr><th>Modèle</th><th>Paramètres</th><th>Tokens</th><th>Performance</th></tr>
+    <tr><td>Gopher (DeepMind)</td><td>280 Md</td><td>300 Md</td><td>référence</td></tr>
+    <tr><td>Chinchilla (DeepMind)</td><td>70 Md</td><td>1 400 Md</td><td>&gt; Gopher, à calcul égal</td></tr>
+  </table></div>
+  <p>Chinchilla est 4× plus petit, entraîné sur ~4,7× plus de tokens, pour un coût identique — et surpasse Gopher sur presque tous les benchmarks.</p>
+  <div class="note">
+    <strong>Nuance à connaître :</strong> Chinchilla optimise le coût de <em>l'entraînement</em>. Un modèle déployé est inféré des
+    milliards de fois. LLaMA (Meta, 2023) entraîne donc des modèles <em>plus petits</em> que l'optimum Chinchilla sur <em>encore plus</em>
+    de tokens, pour réduire durablement le coût d'inférence.
+    <b>« Compute-optimal » ≠ « inference-optimal ».</b>
+  </div>
+
+  <h2>4. Instruction tuning (SFT)</h2>
+  <p>Un modèle juste pré-entraîné sait <b>continuer du texte</b>, pas suivre des instructions :</p>
+  <pre><code>Prompt : "Explique-moi la photosynthèse."
+
+Modèle brut :          "Explique-moi la mitose cellulaire.
+                        Explique-moi la respiration cellulaire…"
+                        ← il continue le style d'une liste de questions
+
+Modèle instruction-tuné : "La photosynthèse est le processus par lequel…"</code></pre>
+  <p><b>SFT</b> = ré-entraîner brièvement sur des paires (instruction, réponse souhaitée) rédigées ou validées par des humains.</p>
+  <ul>
+    <li>Même fonction de perte que le pré-entraînement (prédiction du prochain token)</li>
+    <li>Mais calculée <b>uniquement sur les tokens de la réponse</b> — l'instruction est du contexte, pas une cible</li>
+    <li>Beaucoup moins de données : quelques milliers à quelques millions d'exemples</li>
+  </ul>
+  <p>On peut aussi <em>caster</em> des tâches NLP classiques en paires texte→texte : <code>classifier("Ce film est nul") → "négatif"</code> devient <code>"Ce commentaire est-il positif ou négatif ? […]" → "négatif"</code>.</p>
+  <div class="scroll-x"><table>
+    <tr><th>Dataset</th><th>Origine</th><th>Idée clé</th></tr>
+    <tr><td>FLAN (Google, 2021-22)</td><td>Reformulation de tâches NLP existantes en instructions</td><td>Généralisation à des tâches jamais vues</td></tr>
+    <tr><td>Self-Instruct (Wang et al., 2022)</td><td>Un LLM génère lui-même de nouvelles instructions</td><td>Réduit le besoin d'annotation humaine</td></tr>
+    <tr><td>Alpaca (Stanford, 2023)</td><td>52k instructions générées via Self-Instruct (GPT-3), pour fine-tuner LLaMA</td><td>Modèle instruction-tuned pour ~600 $ d'API</td></tr>
+    <tr><td>Dolly / OpenAssistant</td><td>Instructions rédigées par des humains</td><td>Données 100 % humaines, ouvertes</td></tr>
+  </table></div>
+
+  <h2>5. Alignement : RLHF et DPO</h2>
+  <p>Après le SFT, un modèle peut rester peu utile (réponses vagues), non sûr (contenu dangereux ou biaisé), ou mal calibré sur les préférences fines (ton, style, longueur). Objectif d'alignement (Anthropic, <b>HHH</b>) : <b>Helpful, Honest, Harmless</b>.</p>
+  <p>Différence de nature : le SFT apprend « un exemple correct parmi d'autres » ; l'alignement apprend une <b>préférence relative</b> : « cette réponse est meilleure que celle-là ».</p>
+
+  <h3>RLHF (Ouyang et al., 2022 — InstructGPT)</h3>
+  <ol>
+    <li><b>SFT</b> : fine-tuning supervisé</li>
+    <li><b>Reward model</b> : on demande à des humains de <em>comparer deux réponses</em> (A &gt; B) — beaucoup plus fiable et cohérent entre annotateurs que noter une réponse dans l'absolu. Un second modèle apprend à prédire un score de préférence.</li>
+    <li><b>RL (PPO)</b> : le LLM est ajusté pour maximiser la note du reward model.</li>
+  </ol>
+  <pre><code>LLM génère une réponse → Reward Model la note → PPO ajuste les poids</code></pre>
+  <p><b>Garde-fou essentiel : la pénalité de divergence KL</b>, qui empêche le modèle de trop s'éloigner du modèle SFT initial — sinon il apprend à « tricher » avec le reward model (<b>reward hacking</b>).</p>
+  <p>Limites du RLHF : pipeline complexe (3 modèles), RL instable et sensible aux hyperparamètres, reward hacking, coût de faire tourner le reward model en plus du LLM.</p>
+
+  <h3>DPO (Rafailov et al., 2023)</h3>
+  <p><em>« Your Language Model is Secretly a Reward Model »</em> : on peut montrer que l'objectif RLHF admet une solution optimale exprimable directement en fonction du modèle de langage. Donc <b>plus besoin de reward model séparé ni de RL</b> : on optimise directement une perte de classification sur les paires (réponse préférée, réponse rejetée), par simple descente de gradient.</p>
+  <div class="scroll-x"><table>
+    <tr><th></th><th>RLHF</th><th>DPO</th></tr>
+    <tr><td>Modèles à entraîner</td><td>SFT + Reward Model + Policy RL</td><td>SFT + un seul modèle final</td></tr>
+    <tr><td>Algorithme</td><td>PPO (reinforcement learning)</td><td>Descente de gradient supervisée</td></tr>
+    <tr><td>Stabilité</td><td>Sensible, coûteux à régler</td><td>Plus simple, plus stable</td></tr>
+    <tr><td>Adoption</td><td>Standard historique (InstructGPT)</td><td>Largement adopté (Zephyr, Mixtral-Instruct, LLaMA 3)</td></tr>
+  </table></div>
+  <div class="note"><strong>Attention :</strong> DPO ne remplace pas la <em>collecte</em> de préférences humaines — seulement la façon d'<em>optimiser</em> le modèle à partir de ces préférences.</div>
+
+  <h2>Récapitulatif</h2>
+  <pre><code>Texte brut du web (nettoyé)
+    ↓ pré-entraînement à grande échelle (Chinchilla : taille ↔ données)
+Modèle de base (complète du texte)
+    ↓ instruction tuning (SFT)
+Modèle qui suit des instructions
+    ↓ alignement (RLHF ou DPO)
+Assistant aligné sur les préférences humaines
+    ↓ évaluation (benchmarks + humains + LLM-as-judge)
+Modèle déployé</code></pre>
+
+  <h2>Auto-test express</h2>
+  <div class="card">
+    <ol>
+      <li>Différence exacte entre BPE et WordPiece ?</li>
+      <li>Pourquoi le byte-level BPE ne produit-il jamais de <code>[UNK]</code> ?</li>
+      <li>Pourquoi le pré-entraînement ne nécessite-t-il aucune annotation humaine ?</li>
+      <li>Que dit la règle empirique de Chinchilla, et en quoi contredit-elle Kaplan et al. ?</li>
+      <li>Sur quels tokens calcule-t-on la perte pendant le SFT ?</li>
+      <li>À quoi sert la pénalité KL dans l'étape RL du RLHF ?</li>
+      <li>Quelle est la simplification exacte apportée par DPO ?</li>
+    </ol>
+    <p style="margin:14px 0 0"><a class="btn" href="qcm.html?s=3">S'entraîner sur la séance 3 →</a></p>
+  </div>
+
+  <footer><a href="seance2.html">← Séance 2</a> · <a href="index.html">Sommaire</a> · <a href="seance4.html">Séance 4 →</a></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Séance 5 — Agents &amp; modèles de raisonnement</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="inner">
+  <a class="brand" href="index.html">Intro aux LLMs — Révisions</a>
+  <a href="seance1.html">S1</a>
+  <a href="seance2.html">S2</a>
+  <a href="seance3.html">S3</a>
+  <a href="seance4.html">S4</a>
+  <a class="active" href="seance5.html">S5</a>
+  <a href="qcm.html">QCM</a>
+</div></header>
+
+<div class="wrap">
+  <div class="kicker">Séance 5</div>
+  <h1>Frontières : agents et raisonnement</h1>
+  <p class="lede">Architectures agentiques · inference-time compute · multimodalité.</p>
+
+  <h2>1. Architectures agentiques</h2>
+  <pre><code>Function calling : 1 question → 1 appel d'outil → 1 réponse
+Agent            : 1 objectif  → N cycles (raisonner, agir, observer) → résultat</code></pre>
+  <p>Trois briques à assembler : <b>agir en boucle</b> (ReAct), <b>planifier</b> (ToT, ReWOO), <b>se souvenir</b> (MemGPT, Generative Agents).</p>
+
+  <h3>ReAct (Yao et al., 2022/2023, Princeton/Google)</h3>
+  <p>« Synergizing <b>Rea</b>soning and <b>Act</b>ing » : combine le Chain-of-Thought avec des appels d'outils, en boucle.</p>
+  <pre><code>Thought      : Il me faut la population actuelle de Paris pour répondre.
+Action       : search("population Paris 2026")
+Observation  : "Environ 2,1 millions d'habitants intra-muros."
+Thought      : J'ai l'information nécessaire, je peux répondre.
+Final Answer : Paris compte environ 2,1 millions d'habitants.</code></pre>
+  <p>Chaque observation enrichit le contexte de l'étape de raisonnement suivante : le modèle peut <b>corriger sa trajectoire</b> si une action échoue. En pratique ReAct fonctionne via un LLM pré-entraîné prompté en <b>few-shot</b> ; dans un second temps, un plus petit LLM peut être fine-tuné sur les trajectoires ayant produit des réponses correctes, pour générer ces trajectoires à moindre coût.</p>
+
+  <h3>Tree of Thoughts (Yao et al., 2023)</h3>
+  <p>ReAct avance <b>linéairement</b> : une seule trajectoire, pas de retour en arrière. Insuffisant pour les problèmes qui demandent d'explorer plusieurs pistes (puzzles, planification, écriture créative).</p>
+  <p>Idée : à chaque étape, générer <b>plusieurs raisonnements candidats</b>, les évaluer (le modèle s'auto-juge) et explorer l'arbre (BFS/DFS) avec <b>backtracking</b>.</p>
+  <div class="note">
+    <strong>Chiffre à retenir :</strong> sur le <b>jeu du 24</b> (combiner 4 nombres avec + − × ÷ pour obtenir 24), ToT résout
+    <b>74 %</b> des tâches contre <b>4 %</b> pour le CoT classique.
+  </div>
+
+  <h3>ReWOO (Xu et al., 2023)</h3>
+  <p><em>Reasoning WithOut Observation</em> : dans ReAct, chaque observation ré-injecte tout le contexte dans un nouvel appel au LLM → coûteux en tokens. ReWOO sépare planification et exécution :</p>
+  <ol>
+    <li><b>Planner</b> : génère TOUT le plan d'appels d'outils d'un coup, sans les exécuter</li>
+    <li><b>Worker</b> : exécute chaque appel du plan, indépendamment</li>
+    <li><b>Solver</b> : rassemble les résultats et rédige la réponse finale</li>
+  </ol>
+  <div class="scroll-x"><table>
+    <tr><th></th><th>ReAct</th><th>ReWOO</th></tr>
+    <tr><td>Appels au LLM</td><td>1 par cycle (Thought/Action/Observation)</td><td>1 pour planifier + 1 pour conclure</td></tr>
+    <tr><td>Adaptatif si un résultat surprend ?</td><td>Oui, immédiatement</td><td>Non, il faut re-planifier explicitement</td></tr>
+    <tr><td>Coût en tokens</td><td>Plus élevé</td><td>Réduit (÷5 sur HotpotQA)</td></tr>
+    <tr><td>Performance</td><td>Meilleure que CoT et que les actions seules</td><td>Légèrement supérieure à ReAct (+4 % sur HotpotQA)</td></tr>
+  </table></div>
+
+  <h3>Mémoire : MemGPT (Packer et al., 2023, UC Berkeley)</h3>
+  <p>La fenêtre de contexte est une <b>mémoire de travail</b> : limitée, et tout est oublié en fin de session. MemGPT s'inspire de la <b>mémoire virtuelle</b> des systèmes d'exploitation :</p>
+  <div class="scroll-x"><table>
+    <tr><th>Système d'exploitation</th><th>MemGPT</th></tr>
+    <tr><td>RAM (rapide, limitée)</td><td>Contexte principal du LLM</td></tr>
+    <tr><td>Disque (lent, immense)</td><td>Mémoire externe (archive)</td></tr>
+    <tr><td>Pagination (swap)</td><td>Le <b>LLM lui-même</b> décide quoi charger/décharger, via des appels de fonction</td></tr>
+  </table></div>
+  <p>Le modèle appelle explicitement <code>archive_memory_search()</code> ou <code>core_memory_append()</code> : la gestion de la mémoire devient une <b>compétence apprise</b>, pas un mécanisme purement externe. Gains sur l'analyse de documents et les chats multi-sessions.</p>
+
+  <h3>Generative Agents (Park et al., 2023, Stanford/Google)</h3>
+  <p>25 agents LLM vivent dans un village simulé (« Smallville »). Chaque agent a un <b>memory stream</b> : chaque observation/action est stockée en langage naturel, horodatée. Pour agir, il récupère les souvenirs pertinents selon un score combinant trois critères :</p>
+  <pre><code>score = récence + importance + pertinence (similarité avec la situation)</code></pre>
+  <p>Périodiquement, l'agent <b>réfléchit</b> (<em>reflection</em>) : il relit ses souvenirs récents et en tire des observations de plus haut niveau, elles-mêmes stockées comme nouveaux souvenirs.</p>
+
+  <h3>Systèmes multi-agents</h3>
+  <ul>
+    <li><b>Décomposition de tâches</b> : un agent « chef d'orchestre » délègue à des agents spécialisés (principe des <em>subagents</em> dans des outils comme Claude Code).</li>
+    <li><b>Vérification croisée</b> : plusieurs agents indépendants se corrigent mutuellement.</li>
+    <li><b>Multiagent Debate</b> (Du et al., 2023, MIT/Google) : plusieurs instances du même LLM répondent indépendamment, puis voient et critiquent les réponses des autres sur plusieurs tours → la réponse majoritaire <em>après débat</em> est plus factuelle qu'une réponse simple ou même qu'un vote majoritaire sans débat.</li>
+  </ul>
+
+  <h2>2. Modèles de raisonnement</h2>
+  <pre><code>Scaling classique (séance 3)   : + de paramètres / + de données d'entraînement
+Inference-time compute (2024+) : + de calcul au moment de GÉNÉRER la réponse</code></pre>
+  <p>Ce n'est pas du simple prompting : ici, le modèle est <b>entraîné</b> à utiliser efficacement ce temps de réflexion.</p>
+
+  <h3>o1 (OpenAI, 2024)</h3>
+  <p>Le modèle est entraîné <b>par renforcement</b> à produire une longue séquence de raisonnement interne (« reasoning tokens ») avant la réponse finale — comme un CoT, mais <b>appris et optimisé</b> plutôt que simplement demandé par prompt.</p>
+  <div class="scroll-x"><table>
+    <tr><th>Levier</th><th>Ce qui change</th><th>Effet</th></tr>
+    <tr><td>Calcul à l'entraînement (RL)</td><td>Les poids, une fois pour toutes</td><td>Le modèle apprend à mieux structurer un raisonnement en général</td></tr>
+    <tr><td>Calcul à l'inférence</td><td>Rien dans les poids — juste le nombre de reasoning tokens pour cette requête</td><td>Une meilleure réponse à ce problème, sans améliorer les suivants</td></tr>
+  </table></div>
+  <p>Les deux sont <b>indépendants et complémentaires</b> : un modèle bien entraîné mais forcé de répondre immédiatement perd son potentiel ; laisser « réfléchir » un modèle qui n'a jamais appris à structurer son raisonnement n'aide pas. Le coût : beaucoup plus de tokens, donc plus de latence et de coût par requête.</p>
+  <p><b>o3</b> (avril 2025) pousse le même principe plus loin, avec des résultats marquants sur des benchmarks conçus pour résister à la mémorisation (ARC-AGI) — mais un coût par requête qui peut exploser. Le compromis coût/performance devient un <b>paramètre de décision explicite</b>.</p>
+
+  <h3>DeepSeek-R1 (DeepSeek-AI, 2025)</h3>
+  <p>Premier modèle de raisonnement <b>open-weight</b> à rivaliser avec o1 sur les benchmarks maths/code, pour une fraction du coût annoncé des modèles propriétaires (« le moment DeepSeek », janvier 2025). Point de départ : leur propre modèle pré-entraîné <b>DeepSeek-V3-Base</b>.</p>
+  <p><b>R1-Zero — le choix radical :</b> sauter complètement le SFT et appliquer du RL à grande échelle (<b>GRPO</b>) directement sur le modèle de base. Aucun humain n'a montré au modèle comment raisonner étape par étape : seul le signal « bonne ou mauvaise réponse finale », répété des milliers de fois.</p>
+  <pre><code>Récompense de JUSTESSE (accuracy reward) :
+  - Maths : la réponse finale correspond-elle exactement à la solution connue ?
+  - Code  : le code compile-t-il ET passe-t-il les tests unitaires ?
+
+Récompense de FORMAT (format reward) :
+  - Le raisonnement est-il encadré par des balises &lt;think&gt;…&lt;/think&gt; ?</code></pre>
+  <div class="note">
+    <strong>Différence essentielle avec le RLHF (séance 3) :</strong> <b>pas de modèle de récompense appris</b>. La récompense est calculée
+    par des <b>règles fixes</b>, programmées à l'avance. Un reward model appris peut être trompé (<em>reward hacking</em>) ; une règle de
+    vérification automatique ne peut pas l'être de la même façon — mais elle ne fonctionne que sur des domaines <b>vérifiables</b>
+    (maths, code), pas sur une réponse ouverte ou créative.
+  </div>
+  <p><b>Le raisonnement émerge</b> : sans aucun exemple humain, R1-Zero développe spontanément un raisonnement long avec auto-vérification, et même un « <em>aha moment</em> » documenté (« Wait, let me re-check this »). Mais il a de vrais défauts : <b>mélange de langues</b> dans une même réponse (anglais/chinois), raisonnement parfois peu lisible. Optimiser uniquement la justesse finale ne garantit pas que le chemin soit compréhensible.</p>
+  <p><b>Le pipeline complet de R1</b> corrige ces défauts :</p>
+  <ol>
+    <li><b>Cold-start SFT</b> : petit jeu de raisonnements longs, bien formatés et lisibles</li>
+    <li><b>RL « raisonnement »</b> : GRPO + récompenses de justesse et de format, + une récompense de <b>cohérence de langue</b></li>
+    <li><b>Rejection sampling + SFT</b> : le modèle RL génère beaucoup de réponses, on filtre les meilleures (règles + modèle juge) et on ré-entraîne en SFT sur ce mélange (raisonnement + tâches générales)</li>
+    <li><b>RL final</b> : un tour combinant justesse ET préférences humaines (aide, sécurité), comme le RLHF classique</li>
+  </ol>
+  <p><b>Distillation :</b> R1 (le « professeur ») génère ~<b>800k</b> exemples de raisonnements longs, utilisés pour un SFT classique sur des modèles de base plus petits (Qwen2.5, LLaMA 3, de 1,5B à 70B). On ne change ni leur architecture ni leur pré-entraînement — ces versions distillées sont publiées en open-weight.</p>
+
+  <h3>GRPO vs PPO</h3>
+  <p>GRPO (<em>Group Relative Policy Optimization</em>, introduit dans DeepSeekMath, Shao et al. 2024). PPO entraîne un reward model <b>et</b> un modèle de valeur (<em>critic</em>) séparé. <b>GRPO élimine le critic</b> :</p>
+  <ol>
+    <li>Pour un même prompt, échantillonner un <b>groupe</b> de réponses</li>
+    <li>Calculer la récompense de chacune (règles : accuracy + format)</li>
+    <li>Utiliser la <b>moyenne du groupe</b> comme référence</li>
+    <li>Récompenser les réponses au-dessus de la moyenne, pénaliser celles en dessous</li>
+  </ol>
+  <p>Plus simple et moins coûteux que PPO (pas de second réseau à maintenir) — un facteur du coût d'entraînement réduit de R1.</p>
+
+  <h3>Pourquoi le calcul à l'inférence marche</h3>
+  <p><b>Snell et al. (2024, Google DeepMind / UC Berkeley)</b> : à budget fixé, allouer plus de calcul à l'inférence (échantillonner plus, vérifier, chercher) peut <b>battre</b> l'entraînement d'un modèle plus gros — particulièrement quand <em>vérifier</em> une réponse est plus facile que la <em>générer</em>. Nuance : sur des problèmes très difficiles, aucune quantité de calcul d'inférence ne compense un modèle de base trop faible.</p>
+
+  <h3>Vérifier plutôt que juste répondre (Lightman et al., 2023, « Let's Verify Step by Step »)</h3>
+  <div class="scroll-x"><table>
+    <tr><th></th><th>Outcome Reward Model (ORM)</th><th>Process Reward Model (PRM)</th></tr>
+    <tr><td>Principe</td><td>Note seulement la réponse finale</td><td>Note <b>chaque étape</b> intermédiaire du raisonnement</td></tr>
+    <tr><td>Résultat sur MATH</td><td>Bon</td><td><b>Meilleur</b> — détecte les erreurs de raisonnement même quand la réponse finale est juste par chance</td></tr>
+  </table></div>
+  <p>Ces vérificateurs + self-consistency (séance 4) + recherche dans l'espace des raisonnements (ToT) forment la boîte à outils du <b>test-time compute</b>.</p>
+
+  <h2>3. Multimodalité (bonus)</h2>
+  <p>Idée centrale : convertir l'image en une séquence de <b>tokens visuels</b>, pour que le même Transformer, avec le même mécanisme d'attention, traite texte et image.</p>
+  <h3>CLIP (Radford et al., 2021, OpenAI)</h3>
+  <p>Entraîné par <b>apprentissage contrastif</b> sur ~<b>400 millions</b> de paires (image, légende) du web : rapprocher l'embedding d'une image de celui de sa légende, et l'éloigner des légendes des <em>autres</em> images du batch.</p>
+  <pre><code>image(chat) ~ texte("une photo d'un chat")    ← rapprochés
+image(chat) ≠ texte("une photo d'un avion")   ← éloignés</code></pre>
+  <p>Résultat : un <b>espace d'embeddings partagé</b> texte/image, qui permet la <b>classification zero-shot</b> (comparer une image à plusieurs labels textuels candidats, sans entraînement spécifique).</p>
+  <h3>LLaVA (Liu et al., 2023, « Visual Instruction Tuning »)</h3>
+  <pre><code>Image → découpée en patchs → Vision Transformer (ViT) → embeddings visuels
+                                                              ↓
+                              petite couche de projection (entraînée)
+                                                              ↓
+                    "tokens visuels" injectés dans le LLM,
+                    mélangés aux tokens de texte, même attention</code></pre>
+  <p>Recette légère : encodeur visuel (CLIP) <b>gelé</b> + LLM (Vicuna) + une petite couche de projection entraînée sur des instructions visuelles générées par GPT-4 — pas besoin de ré-entraîner tout le modèle de langage.</p>
+  <p><b>Modèles multimodaux natifs</b> (GPT-4o, Claude 3+, Gemini) : plus d'encodeur branché après coup — ils sont entraînés <b>conjointement</b> sur texte et image entrelacés dès le pré-entraînement. Meilleure intégration entre modalités, et parfois génération d'images ou d'audio en plus de leur compréhension.</p>
+
+  <h2>Auto-test express</h2>
+  <div class="card">
+    <ol>
+      <li>Différence structurelle entre ReAct et ReWOO ?</li>
+      <li>Pourquoi ToT bat-il ReAct sur le jeu du 24 ?</li>
+      <li>Dans MemGPT, qui décide d'archiver une information ?</li>
+      <li>Quels sont les 3 critères de récupération des souvenirs dans Generative Agents ?</li>
+      <li>Différence entre scaling à l'entraînement et scaling à l'inférence ?</li>
+      <li>En quoi la récompense de R1-Zero diffère-t-elle du reward model du RLHF ?</li>
+      <li>Qu'est-ce que GRPO élimine par rapport à PPO ?</li>
+      <li>ORM vs PRM ?</li>
+      <li>Qu'apprend CLIP exactement, et sur quelles données ?</li>
+    </ol>
+    <p style="margin:14px 0 0"><a class="btn" href="qcm.html?s=5">S'entraîner sur la séance 5 →</a></p>
+  </div>
+
+  <footer><a href="seance4.html">← Séance 4</a> · <a href="index.html">Sommaire</a> · <a href="qcm.html">QCM complet →</a></footer>
+</div>
+</body>
+</html>

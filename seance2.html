@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Séance 2 — Embeddings &amp; Transformer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="inner">
+  <a class="brand" href="index.html">Intro aux LLMs — Révisions</a>
+  <a href="seance1.html">S1</a>
+  <a class="active" href="seance2.html">S2</a>
+  <a href="seance3.html">S3</a>
+  <a href="seance4.html">S4</a>
+  <a href="seance5.html">S5</a>
+  <a href="qcm.html">QCM</a>
+</div></header>
+
+<div class="wrap">
+  <div class="kicker">Séance 2</div>
+  <h1>Représentations vectorielles du texte</h1>
+  <p class="lede">Des vecteurs creux au Transformer : comment traduire des mots en nombres.</p>
+
+  <h2>1. Trois générations de représentations</h2>
+  <div class="scroll-x"><table>
+    <tr><th>Méthode</th><th>Sémantique capturée</th></tr>
+    <tr><td>One-Hot / BoW / TF-IDF</td><td>Aucune</td></tr>
+    <tr><td>Word2Vec, GloVe, FastText</td><td>Statique (un vecteur par mot)</td></tr>
+    <tr><td>BERT, GPT (Transformers)</td><td>Contextuelle (le vecteur dépend de la phrase)</td></tr>
+  </table></div>
+
+  <h3>One-Hot Encoding</h3>
+  <pre><code>Vocabulaire : [chat, chien, maison, voiture, soleil]
+chat   = [1, 0, 0, 0, 0]
+chien  = [0, 1, 0, 0, 0]</code></pre>
+  <p>Problèmes : vecteurs immenses (taille du vocabulaire ≥ 50 000), <b>aucune relation entre mots</b> (chat et chien sont aussi différents que chat et voiture), très creux → inefficace en mémoire.</p>
+
+  <h3>Bag of Words</h3>
+  <pre><code>Phrase      : "Le chat mange le poisson"
+Vocabulaire : [chat, chien, mange, poisson, maison, le]
+BoW         = [1, 0, 1, 1, 0, 2]</code></pre>
+  <p>Simple et efficace pour classer des documents, mais <b>l'ordre des mots est perdu</b> : « Le chat mange le poisson » = « Le poisson mange le chat ».</p>
+
+  <h3>TF-IDF</h3>
+  <p>Pondère les mots par leur rareté dans le corpus : <code>TF-IDF(t,d) = TF(t,d) × log(N / df(t))</code>.</p>
+  <ul>
+    <li>« le », « de » apparaissent partout → IDF faible → peu d'importance</li>
+    <li>« transformer », « tokenisation » → IDF élevé → très informatifs</li>
+  </ul>
+
+  <h2>2. Embeddings statiques</h2>
+  <h3>Word2Vec (Mikolov et al., 2013, Google)</h3>
+  <p>Idée clé (Firth, 1957) : <em>« A word is known by the company it keeps »</em> — le sens d'un mot s'infère de ses voisins.</p>
+  <div class="scroll-x"><table>
+    <tr><th>Variante</th><th>Tâche d'entraînement</th></tr>
+    <tr><td><b>Skip-gram</b></td><td>Étant donné le mot central, prédire les mots du contexte</td></tr>
+    <tr><td><b>CBOW</b></td><td>Étant donné le contexte, prédire le mot central</td></tr>
+  </table></div>
+  <pre><code>"Le [chat] dort sur le tapis"   (skip-gram)
+mot central : "chat" → prédire : "Le", "dort", "sur", "le"</code></pre>
+  <p>Résultat : des vecteurs <b>denses</b> de 100–300 dimensions, appris <b>sans supervision</b>. Deux mots apparaissant dans des contextes similaires ont des vecteurs proches.</p>
+  <p><b>L'arithmétique des mots :</b> <code>vec(roi) − vec(homme) + vec(femme) ≈ vec(reine)</code>. Certaines directions de l'espace ont un sens : genre (roi→reine), capitale (France→Paris, Allemagne→Berlin), pluriel (chat→chats). C'est une conséquence statistique de l'entraînement sur des milliards de phrases.</p>
+
+  <h3>GloVe (Pennington et al., 2014, Stanford)</h3>
+  <p>Limite de Word2Vec : il n'apprend que depuis des <em>fenêtres locales</em> et ignore les statistiques globales. GloVe construit d'abord une <b>matrice de co-occurrence sur tout le corpus</b>, puis entraîne les vecteurs à reproduire le <b>logarithme</b> de ces co-occurrences (avec une fonction de pondération qui atténue les paires très fréquentes).</p>
+  <p>Intuition : le sens passe par les <b>rapports</b> de probabilités de co-occurrence, pas les probabilités brutes.</p>
+  <div class="scroll-x"><table>
+    <tr><th>Mot sonde</th><th>P(mot|glace)/P(mot|vapeur)</th><th>Interprétation</th></tr>
+    <tr><td>solide</td><td>≫ 1</td><td>lié à glace</td></tr>
+    <tr><td>gaz</td><td>≪ 1</td><td>lié à vapeur</td></tr>
+    <tr><td>eau</td><td>≈ 1</td><td>lié aux deux</td></tr>
+    <tr><td>mode</td><td>≈ 1</td><td>lié à aucun</td></tr>
+  </table></div>
+
+  <h3>FastText (Joulin et al., 2016, Facebook AI Research)</h3>
+  <p>Problème commun à Word2Vec et GloVe : un mot inconnu ou rare n'a pas de vecteur. FastText représente chaque mot comme une <b>somme de vecteurs de n-grammes de caractères</b>.</p>
+  <pre><code>"where" → &lt;where&gt;
+n-grammes (n=3) : &lt;wh  whe  her  ere  re&gt;  + &lt;where&gt;
+vecteur("where") = Σ vecteurs des n-grammes</code></pre>
+  <p>→ Mot hors-vocabulaire décomposable, formes fléchies proches. Entraînement identique à Word2Vec (skip-gram), mais sur les n-grammes. Particulièrement robuste sur les langues morphologiquement riches (allemand, finnois, arabe) et les néologismes.</p>
+
+  <div class="note">
+    <strong>Limite critique des embeddings statiques :</strong> un seul vecteur par mot. « Batterie » a le même vecteur qu'il s'agisse
+    de l'instrument ou de la pile. C'est exactement ce que les Transformers vont résoudre.
+  </div>
+
+  <h2>3. Les RNNs (avant 2017)</h2>
+  <p>Principe : traiter les tokens un par un en maintenant un état caché <code>h</code>.</p>
+  <pre><code>x₁ → [RNN] → h₁
+x₂ → [RNN] → h₂   (h₁ alimente h₂)
+x₃ → [RNN] → h₃   (h₂ alimente h₃)</code></pre>
+  <p><b>Problème du gradient qui disparaît :</b> sur de longues séquences, les gradients se multiplient à chaque pas ; si chaque terme &lt; 1, le gradient devient exponentiellement petit et les premiers tokens n'apprennent plus rien.</p>
+  <ul>
+    <li><b>LSTM</b> (Hochreiter &amp; Schmidhuber, 1997) : portes de mémoire</li>
+    <li><b>GRU</b> (Cho et al., 2014) : version simplifiée du LSTM</li>
+  </ul>
+  <p>Limitation qui persiste malgré tout : <b>traitement séquentiel, donc pas de parallélisation</b>.</p>
+
+  <h2>4. Le Transformer (Vaswani et al., 2017)</h2>
+  <p>L'idée radicale : <b>se débarrasser de la récurrence</b>. Chaque token regarde directement tous les autres, en même temps.</p>
+  <ul>
+    <li><b>Parallélisation totale</b> → entraînement massivement accéléré sur GPU</li>
+    <li><b>Dépendances longue distance</b> capturées sans dégradation</li>
+    <li><b>Scalabilité</b> : plus de paramètres = meilleur modèle (jusqu'à un certain point)</li>
+  </ul>
+
+  <h3>Le mécanisme d'attention : Q, K, V</h3>
+  <div class="scroll-x"><table>
+    <tr><th>Vecteur</th><th>Rôle</th><th>Analogie bibliothèque</th></tr>
+    <tr><td><b>Query (Q)</b></td><td>« Qu'est-ce que je cherche ? »</td><td>Ta requête : « un livre sur les réseaux de neurones »</td></tr>
+    <tr><td><b>Key (K)</b></td><td>« Qu'est-ce que je représente ? »</td><td>L'étiquette au dos du livre</td></tr>
+    <tr><td><b>Value (V)</b></td><td>« Quelle information j'apporte ? »</td><td>Le contenu réel du livre</td></tr>
+  </table></div>
+  <pre><code>Attention(Q, K, V) = softmax(QKᵀ / √dₖ) · V</code></pre>
+  <p>La division par <code>√dₖ</code> évite que les produits scalaires deviennent trop grands et <b>saturent le softmax</b>. Les Q, K, V sont des projections apprises : c'est le modèle qui apprend ce que « chercher » et « proposer » veulent dire.</p>
+
+  <h3>Self-attention</h3>
+  <p>Chaque mot d'une séquence calcule son attention sur tous les autres mots de <em>cette même séquence</em> pour enrichir sa représentation avec le contexte. Aucune annotation manuelle n'est requise. Tous les calculs se font en parallèle par multiplications matricielles.</p>
+  <pre><code>"La banque a refusé le prêt car elle manquait de fonds"
+résoudre "elle"  → forte attention sur "banque"
+résoudre "fonds" → forte attention sur "prêt" et "manquait"</code></pre>
+
+  <h3>Multi-Head Attention</h3>
+  <p>Plusieurs attentions en parallèle, chaque tête pouvant se spécialiser : relations syntaxiques (sujet-verbe), sémantiques (synonymes), coréférences (pronom → antécédent)… <b>GPT-3 : 96 têtes d'attention par couche.</b></p>
+
+  <h3>Encodage positionnel</h3>
+  <p>L'attention est <b>indépendante de l'ordre</b> des tokens : sans correction, « Le chat mange le poisson » = « Le poisson mange le chat ». Solution : ajouter un encodage positionnel à chaque embedding — fonctions sinus/cosinus à différentes fréquences dans le papier original, positions apprises ou relatives (RoPE, ALiBi) dans les modèles modernes.</p>
+
+  <h3>Architecture complète</h3>
+  <pre><code>        [ENCODEUR]                   [DÉCODEUR]
+   ┌────────────────────┐      ┌──────────────────────┐
+   │ Multi-Head Attn    │      │ Masked MH Attention  │
+   │ Feed-Forward       │  →   │ Cross-Attention      │
+   │ Add &amp; Norm         │      │ Feed-Forward         │
+   │ (× N couches)      │      │ (× N couches)        │
+   └────────────────────┘      └──────────────────────┘</code></pre>
+  <div class="scroll-x"><table>
+    <tr><th></th><th>Encodeur seul</th><th>Décodeur seul</th></tr>
+    <tr><td>Exemple</td><td>BERT (2018, Google)</td><td>GPT-1/2/3/4 (OpenAI), Claude, LLaMA, Mistral</td></tr>
+    <tr><td>Attention</td><td>Bidirectionnelle</td><td>Causale (gauche → droite)</td></tr>
+    <tr><td>Objectif</td><td>Comprendre / classifier</td><td>Générer du texte</td></tr>
+    <tr><td>Tâches</td><td>Classification, NER, QA</td><td>Génération, dialogue</td></tr>
+  </table></div>
+  <p>Encodeur + décodeur → traduction, résumé (T5, BART). <b>Les LLMs actuels sont des décodeurs.</b></p>
+
+  <h2>Le pipeline en 4 lignes</h2>
+  <pre><code>Texte brut
+  ↓ tokenisation
+Séquence de tokens
+  ↓ embeddings
+Vecteurs denses
+  ↓ Transformer (attention)
+Représentations contextuelles</code></pre>
+
+  <h2>Auto-test express</h2>
+  <div class="card">
+    <ol>
+      <li>Pourquoi BoW ne distingue-t-il pas « le chat mange le poisson » de son inverse ?</li>
+      <li>Quelle est la différence de source d'information entre Word2Vec et GloVe ?</li>
+      <li>Comment FastText gère-t-il un mot jamais vu ?</li>
+      <li>Pourquoi divise-t-on par √dₖ dans le calcul d'attention ?</li>
+      <li>Pourquoi un Transformer a-t-il besoin d'un encodage positionnel, contrairement à un RNN ?</li>
+      <li>Vrai/Faux : Word2Vec résout l'ambiguïté du mot « batterie ». <em>(Faux)</em></li>
+    </ol>
+    <p style="margin:14px 0 0"><a class="btn" href="qcm.html?s=2">S'entraîner sur la séance 2 →</a></p>
+  </div>
+
+  <footer><a href="seance1.html">← Séance 1</a> · <a href="index.html">Sommaire</a> · <a href="seance3.html">Séance 3 →</a></footer>
+</div>
+</body>
+</html>

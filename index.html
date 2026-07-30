@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Révisions — Introduction aux LLMs (ESGI)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="inner">
+  <a class="brand" href="index.html">Intro aux LLMs — Révisions</a>
+  <a href="seance1.html">S1</a>
+  <a href="seance2.html">S2</a>
+  <a href="seance3.html">S3</a>
+  <a href="seance4.html">S4</a>
+  <a href="seance5.html">S5</a>
+  <a href="qcm.html">QCM</a>
+</div></header>
+
+<div class="wrap">
+  <div class="kicker">ESGI Paris · 4<sup>e</sup> année RO DEV</div>
+  <h1>Introduction aux LLMs — fiches de révision</h1>
+  <p class="lede">Les 5 séances condensées + un QCM d'entraînement de 122 questions.</p>
+
+  <div class="note" style="margin-top:22px">
+    <strong>Format de l'examen :</strong> QCM de 40 questions, 1 heure.
+    Conseil du cours : refaire les quiz de chaque séance et savoir <em>expliquer avec ses mots</em>
+    chaque étape du pipeline — tokenization → pré-entraînement → alignement → évaluation →
+    usage (prompting, RAG, outils, agents).
+  </div>
+
+  <h2>Les fiches</h2>
+  <div class="grid">
+    <a class="tile" href="seance1.html">
+      <div class="num">SÉANCE 1</div>
+      <h3>Bases du NLP &amp; rappels ML</h3>
+      <p>Ambiguïté, tokens, stemming/lemmatisation, stop words, loi de Zipf, loss, descente de gradient, backprop, overfitting.</p>
+    </a>
+    <a class="tile" href="seance2.html">
+      <div class="num">SÉANCE 2</div>
+      <h3>Embeddings &amp; Transformer</h3>
+      <p>One-hot, BoW, TF-IDF, Word2Vec, GloVe, FastText, RNN/LSTM, attention Q-K-V, multi-head, encodage positionnel.</p>
+    </a>
+    <a class="tile" href="seance3.html">
+      <div class="num">SÉANCE 3</div>
+      <h3>Entraînement d'un LLM</h3>
+      <p>BPE / WordPiece / SentencePiece, pré-entraînement, lois de Chinchilla, SFT, RLHF (PPO), DPO.</p>
+    </a>
+    <a class="tile" href="seance4.html">
+      <div class="num">SÉANCE 4</div>
+      <h3>Évaluation, prompting, RAG, outils</h3>
+      <p>MMLU/HellaSwag/GSM8K/HumanEval, Elo &amp; LLM-as-judge, zero/few-shot, CoT, contexte, quantisation, KV-cache, RAG, function calling.</p>
+    </a>
+    <a class="tile" href="seance5.html">
+      <div class="num">SÉANCE 5</div>
+      <h3>Agents &amp; raisonnement</h3>
+      <p>ReAct, Tree of Thoughts, ReWOO, MemGPT, Generative Agents, o1/o3, DeepSeek-R1, GRPO, ORM/PRM, CLIP &amp; LLaVA.</p>
+    </a>
+    <a class="tile" href="qcm.html" style="border-color:var(--accent)">
+      <div class="num">ENTRAÎNEMENT</div>
+      <h3>QCM interactif →</h3>
+      <p>122 questions avec correction expliquée. Mode examen blanc (40 questions) ou révision par séance.</p>
+    </a>
+  </div>
+
+  <h2>Le fil conducteur en une page</h2>
+  <pre><code>Texte brut du web
+    ↓ tokenization (BPE / WordPiece / SentencePiece)          — séance 3
+Séquence de tokens → embeddings → Transformer (attention)     — séance 2
+    ↓ pré-entraînement à grande échelle (Chinchilla ≈ 20 tokens/paramètre)
+Modèle de base : il complète du texte, il ne suit pas d'instructions
+    ↓ instruction tuning (SFT) : perte sur les tokens de RÉPONSE uniquement
+Modèle qui suit des instructions
+    ↓ alignement : RLHF (reward model + PPO + pénalité KL) ou DPO
+Assistant aligné (Helpful, Honest, Harmless)
+    ↓ évaluation : benchmarks + Chatbot Arena (Elo) + LLM-as-judge
+Modèle déployé
+    ↓ prompting (zero-shot, few-shot, Chain-of-Thought)       — séance 4
+    ↓ contraintes d'inférence (contexte O(n²), quantisation, KV-cache)
+    ↓ RAG : connaissances à jour / privées injectées dans le prompt
+    ↓ function calling (Toolformer) : le modèle agit sur le monde
+    ↓ boucle de décision = AGENT (ReAct, ToT, ReWOO, mémoire)  — séance 5
+    ↓ inference-time compute : o1/o3, DeepSeek-R1 (RL + GRPO)</code></pre>
+
+  <h2>Les 12 confusions à ne pas faire le jour J</h2>
+  <div class="card">
+    <ol>
+      <li><b>Stemming</b> = troncature brute ; <b>lemmatisation</b> = forme canonique selon le contexte grammatical.</li>
+      <li><b>BPE</b> fusionne la paire <em>la plus fréquente</em> ; <b>WordPiece</b> celle qui maximise la <em>vraisemblance</em>.</li>
+      <li><b>Byte-level BPE</b> ne produit jamais de <code>[UNK]</code> (256 octets de base) ; <b>SentencePiece</b> encode l'espace <code>▁</code> et se passe de pré-tokenisation.</li>
+      <li><b>Kaplan (2020)</b> priorise la taille du modèle ; <b>Chinchilla / Hoffmann (2022)</b> : taille et données croissent ensemble.</li>
+      <li><b>Compute-optimal ≠ inference-optimal</b> (le pari de LLaMA : plus petit, sur-entraîné).</li>
+      <li>En <b>SFT</b>, la perte est calculée <em>uniquement sur les tokens de la réponse</em>.</li>
+      <li><b>DPO</b> supprime le reward model et le RL, <em>pas</em> la collecte de préférences humaines.</li>
+      <li><b>HumanEval</b> n'est pas « évalué par des humains » : les 164 problèmes sont <em>écrits</em> par des humains, la note (pass@k) est automatique.</li>
+      <li>Dans le <b>function calling</b>, c'est <em>l'application</em> qui exécute la fonction, jamais le LLM.</li>
+      <li>Le <b>RAG</b> apporte des <em>connaissances</em>, pas des <em>compétences</em> (il ne remplace pas un fine-tuning de style).</li>
+      <li><b>ReAct</b> = adaptatif mais coûteux ; <b>ReWOO</b> = tout le plan d'un coup, moins cher, moins réactif.</li>
+      <li><b>DeepSeek-R1-Zero</b> : récompense par <em>règles fixes</em> (maths justes, tests passés), pas de reward model appris — contrairement au RLHF.</li>
+    </ol>
+  </div>
+
+  <h2>Papiers à savoir associer</h2>
+  <div class="scroll-x"><table>
+    <tr><th>Papier</th><th>Auteurs / année</th><th>Apport</th></tr>
+    <tr><td>Word2Vec</td><td>Mikolov et al., 2013 (Google)</td><td>Embeddings statiques, Skip-gram / CBOW</td></tr>
+    <tr><td>GloVe</td><td>Pennington et al., 2014 (Stanford)</td><td>Co-occurrences globales</td></tr>
+    <tr><td>FastText</td><td>Joulin et al., 2016 (FAIR)</td><td>n-grammes de caractères → gère l'OOV</td></tr>
+    <tr><td>Attention is All You Need</td><td>Vaswani et al., 2017</td><td>Transformer</td></tr>
+    <tr><td>BPE pour la traduction</td><td>Sennrich et al., 2016</td><td>Tokenization sous-mot</td></tr>
+    <tr><td>Scaling Laws</td><td>Kaplan et al., 2020 (OpenAI)</td><td>Lois de puissance, priorité à la taille</td></tr>
+    <tr><td>Chinchilla</td><td>Hoffmann et al., 2022 (DeepMind)</td><td>~20 tokens / paramètre</td></tr>
+    <tr><td>InstructGPT (RLHF)</td><td>Ouyang et al., 2022 (OpenAI)</td><td>SFT + reward model + PPO</td></tr>
+    <tr><td>DPO</td><td>Rafailov et al., 2023</td><td>Alignement sans RL ni reward model</td></tr>
+    <tr><td>GPT-2 / GPT-3</td><td>Radford 2019 / Brown 2020</td><td>Zero-shot / few-shot</td></tr>
+    <tr><td>Chain-of-Thought</td><td>Wei et al., 2022 (Google)</td><td>Raisonnement étape par étape</td></tr>
+    <tr><td>RAG</td><td>Lewis et al., 2020 (Facebook AI)</td><td>Retrieval + génération</td></tr>
+    <tr><td>Toolformer</td><td>Schick et al., 2023 (Meta AI)</td><td>Apprendre à appeler des outils, auto-supervisé</td></tr>
+    <tr><td>ReAct</td><td>Yao et al., 2022/23</td><td>Thought → Action → Observation</td></tr>
+    <tr><td>Tree of Thoughts</td><td>Yao et al., 2023</td><td>Exploration + backtracking</td></tr>
+    <tr><td>MemGPT</td><td>Packer et al., 2023 (Berkeley)</td><td>Mémoire virtuelle façon OS</td></tr>
+    <tr><td>DeepSeek-R1</td><td>DeepSeek-AI, 2025</td><td>Raisonnement par RL (GRPO), open-weight</td></tr>
+    <tr><td>CLIP / LLaVA</td><td>Radford 2021 / Liu 2023</td><td>Alignement image-texte / vision branchée sur LLM</td></tr>
+  </table></div>
+
+  <footer>
+    Fiches générées à partir des slides du cours « Introduction aux LLMs », Célia Nouri, ESGI Paris, semestre 2 2025–2026.
+  </footer>
+</div>
+</body>
+</html>

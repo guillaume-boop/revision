@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Séance 4 — Évaluation, prompting, RAG, outils</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="inner">
+  <a class="brand" href="index.html">Intro aux LLMs — Révisions</a>
+  <a href="seance1.html">S1</a>
+  <a href="seance2.html">S2</a>
+  <a href="seance3.html">S3</a>
+  <a class="active" href="seance4.html">S4</a>
+  <a href="seance5.html">S5</a>
+  <a href="qcm.html">QCM</a>
+</div></header>
+
+<div class="wrap">
+  <div class="kicker">Séance 4</div>
+  <h1>Utilisation et intégration d'outils</h1>
+  <p class="lede">Évaluation · prompting · contraintes d'inférence · RAG · function calling.</p>
+
+  <h2>1. Évaluation</h2>
+  <p>Évaluer un LLM est difficile : il est généraliste (pas de tâche unique), les benchmarks se saturent en quelques mois, ils peuvent être <b>contaminés</b>, et un bon score ne garantit pas une bonne expérience utilisateur.</p>
+  <div class="scroll-x"><table>
+    <tr><th>Benchmark</th><th>Mesure</th><th>Format</th></tr>
+    <tr><td>MMLU (Hendrycks et al., 2020)</td><td>Connaissances générales, 57 matières</td><td>QCM</td></tr>
+    <tr><td>HellaSwag (Zellers et al., 2019)</td><td>Sens commun, complétion de phrase plausible</td><td>QCM</td></tr>
+    <tr><td>GSM8K (Cobbe et al., 2021)</td><td>Raisonnement mathématique (niveau collège)</td><td>Problèmes ouverts</td></tr>
+    <tr><td>HumanEval (Chen et al., 2021)</td><td>Génération de code fonctionnel</td><td>pass@k (le code s'exécute-t-il ?)</td></tr>
+  </table></div>
+  <div class="note">
+    <strong>Deux pièges de nommage :</strong><br>
+    • <b>HellaSwag</b> n'est pas « difficile par hasard » : ses mauvaises réponses sont construites par <b>filtrage adversarial</b>
+    (<em>Adversarial Filtering</em>) — on ne garde que les fins de phrase qui trompent les modèles tout en restant évidentes pour un humain.<br>
+    • <b>HumanEval</b> ne veut <em>pas</em> dire « évalué par des humains » : les 164 problèmes sont <em>écrits</em> à la main par des humains
+    (énoncé + tests unitaires), mais la note est 100 % automatique — le code est exécuté contre les tests.
+  </div>
+
+  <h3>La contamination</h3>
+  <pre><code>MMLU publié (2020) → corrigés/fiches postés sur GitHub, Quizlet…
+                   → pages indexées et présentes dans Common Crawl (2022+)
+                   → potentiellement vues pendant le pré-entraînement
+                   → score artificiellement élevé</code></pre>
+  <p>Un score MMLU élevé peut donc refléter de la <b>mémorisation</b> plutôt que de la généralisation. D'où l'intérêt de benchmarks récents, privés ou renouvelés régulièrement.</p>
+
+  <h3>Au-delà des QCM</h3>
+  <ul>
+    <li><b>Chatbot Arena</b> (LMSYS, 2023) : des humains comparent <b>en aveugle</b> les réponses de deux modèles au même prompt et votent → classement <b>Elo</b> (comme aux échecs : gagner contre un modèle mieux classé rapporte plus de points).</li>
+    <li><b>LLM-as-judge</b> (MT-Bench, Zheng et al., 2023) : un LLM puissant note les réponses des autres selon une grille explicitée dans le prompt.</li>
+  </ul>
+  <p>Trois biais documentés du LLM-as-judge dans le même papier : <b>verbosity bias</b> (préférence pour les réponses longues), <b>self-enhancement bias</b> (préférence pour son propre style), <b>position bias</b> (sensibilité à l'ordre de présentation).</p>
+
+  <h2>2. Prompting</h2>
+  <pre><code>Fine-tuning / RLHF : modifie les POIDS du modèle          (coûteux, lent)
+Prompting          : modifie seulement l'ENTRÉE du modèle (gratuit, instantané)</code></pre>
+  <p>C'est l'<b>apprentissage en contexte</b> (in-context learning).</p>
+
+  <h3>Zero-shot</h3>
+  <p>Une instruction, aucun exemple. <b>Radford et al. (2019, papier GPT-2)</b> — « Language Models are Unsupervised Multitask Learners » — montrent qu'un LLM assez grand peut réaliser des tâches (traduction, résumé, QA) sans jamais avoir été entraîné dessus, simplement en formulant la tâche en langage naturel.</p>
+
+  <h3>Few-shot</h3>
+  <p>On ajoute quelques exemples (<em>demonstrations</em>) avant la vraie requête, <b>toujours sans mise à jour des poids</b>. <b>Brown et al. (2020, papier GPT-3)</b> — « Language Models are Few-Shot Learners » — montrent que le gain du few-shot <b>s'accentue avec la taille du modèle</b>.</p>
+
+  <h3>Pourquoi ça marche ? (question ouverte)</h3>
+  <ul>
+    <li><b>Min et al. (2022)</b>, « Rethinking the Role of Demonstrations » : remplacer les bons labels par des labels <b>aléatoires</b> ne dégrade que peu la performance → le modèle apprend surtout le <b>format</b> de la tâche et l'<b>espace des réponses possibles</b>, pas nécessairement la relation input→output.</li>
+    <li><b>Xie et al. (2022)</b> : le prompt agirait comme un indice permettant de <em>retrouver</em>, parmi les tâches implicitement apprises au pré-entraînement, celle qu'on veut exécuter.</li>
+  </ul>
+
+  <h3>Chain-of-Thought (Wei et al., 2022, Google)</h3>
+  <pre><code>Sans CoT :
+Q: Un serveur traite 240 requêtes en 4 s. Combien de s pour 900 requêtes ?
+A: 12                                              ← souvent faux
+
+Avec CoT :
+A: Le débit est 240/4 = 60 requêtes/seconde.
+   Pour 900 requêtes : 900/60 = 15 secondes.
+   Réponse : 15                                    ← correct</code></pre>
+  <ul>
+    <li><b>Zero-shot CoT</b> (Kojima et al., 2022) : ajouter « <em>Let's think step by step</em> » suffit, sans aucun exemple.</li>
+    <li><b>Self-consistency</b> (Wang et al., 2022) : générer plusieurs chaînes de raisonnement <em>en échantillonnant</em> (pas en greedy) et garder la réponse <b>majoritaire</b>.</li>
+  </ul>
+  <p>Ce que change le CoT : le modèle génère un raisonnement intermédiaire token par token, chaque étape conditionnant la suivante.</p>
+
+  <h2>3. Contraintes d'inférence</h2>
+  <pre><code>Entraînement : forward + backward + mise à jour des poids  (une fois)
+Inférence    : forward seul, poids figés                   (à chaque requête)</code></pre>
+  <p>Pas de rétropropagation ni de gradients à stocker → moins coûteux par appel, mais répété des millions de fois par jour.</p>
+
+  <h3>La fenêtre de contexte</h3>
+  <p>L'attention calcule une interaction entre <b>chaque paire</b> de tokens → coût <b>quadratique</b> <code>O(n²)</code>. <b>Doubler le contexte ≈ quadrupler le calcul d'attention.</b></p>
+  <div class="scroll-x"><table>
+    <tr><th>Modèle</th><th>Fenêtre de contexte</th></tr>
+    <tr><td>GPT-3 (2020)</td><td>2 048 tokens</td></tr>
+    <tr><td>GPT-4 (2023)</td><td>8k – 128k selon la variante</td></tr>
+    <tr><td>Claude 3+</td><td>~200 000 tokens</td></tr>
+    <tr><td>Gemini 1.5 (2024)</td><td>~1 à 2 millions (annoncé)</td></tr>
+  </table></div>
+  <p><b>FlashAttention</b> (Dao et al., 2022) : recalcule l'attention <b>exacte</b> (aucune approximation) en minimisant les allers-retours mémoire GPU → beaucoup plus rapide, contextes plus longs en pratique. La complexité théorique reste <code>O(n²)</code>. <b>FlashAttention-2</b> (Dao, 2023) : meilleur partitionnement entre threads/warps → jusqu'à 2× plus rapide.</p>
+
+  <h3>Quantisation</h3>
+  <p>Stocker les poids avec moins de bits (FP32/FP16 → INT8 → INT4) pour réduire la mémoire et accélérer l'inférence, au prix d'une petite perte de précision numérique.</p>
+  <pre><code>FP16 : 2 octets/paramètre   → LLaMA 65B ≈ 130 Go
+INT4 : 0,5 octet/paramètre  → LLaMA 65B ≈  35 Go</code></pre>
+  <ul>
+    <li><b>LLM.int8()</b> (Dettmers et al., 2022) : inférence 8 bits sans perte mesurable, en traitant à part quelques dimensions à forte magnitude (<em>outliers</em>).</li>
+    <li><b>QLoRA</b> (Dettmers et al., 2023) : quantisation 4 bits + fine-tuning léger LoRA → un modèle 65B fine-tuné sur <b>un seul GPU de 48 Go</b>.</li>
+  </ul>
+
+  <h3>Coût &amp; KV-cache</h3>
+  <p>Les APIs facturent au token (entrée + sortie) — d'où l'importance de la fertilité du tokenizer. Ordres de grandeur pour 1 M de tokens : modèle frontière ~10 $ en entrée / 30–75 $ en sortie ; modèle frontière « rapide » ~2-3 $ / 10-15 $ ; petit modèle open-source hébergé &lt; 0,20 $. Louer un A100/H100 coûte ~1 à 4 $/heure.</p>
+  <p><b>KV-cache :</b> générer le token <em>t</em> demande l'attention avec tous les précédents. Sans cache, on refait tout le calcul à chaque token. On garde donc en mémoire les vecteurs <b>clé (K)</b> et <b>valeur (V)</b> déjà calculés, et on ne calcule Q/K/V que pour le nouveau token.</p>
+  <p><b>PagedAttention / vLLM</b> (Kwon et al., 2023) : gérer la mémoire du KV-cache comme un OS gère la RAM (pagination) → beaucoup plus de requêtes servies en parallèle sur le même matériel. Compromis constant en production : <b>latence vs débit</b>.</p>
+
+  <h2>4. RAG — Retrieval-Augmented Generation</h2>
+  <p>Le problème : les connaissances d'un LLM sont figées à sa <b>date de coupure</b> (knowledge cutoff), il n'a aucun accès aux documents privés d'une entreprise, et il formule une réponse fausse avec le même aplomb qu'une vraie. Ré-entraîner à chaque mise à jour serait beaucoup trop coûteux.</p>
+  <p><b>Lewis et al. (2020, Facebook AI)</b> :</p>
+  <pre><code>[Corpus de documents]
+        ↓ embeddings
+[Base vectorielle]
+
+[Question utilisateur] → embedding → recherche des k passages
+                                      les plus proches (similarité cosinus)
+                                            ↓
+                        [passages retrouvés + question] → Prompt du LLM
+                                            ↓
+                                    Réponse générée</code></pre>
+  <p><b>Le LLM n'est jamais ré-entraîné</b> : les documents retrouvés sont simplement injectés comme contexte dans le prompt.</p>
+  <div class="scroll-x"><table>
+    <tr><th>Composant</th><th>Rôle</th><th>Exemples</th></tr>
+    <tr><td>Chunking</td><td>Découper les documents en passages</td><td>taille fixe, par paragraphe, avec overlap</td></tr>
+    <tr><td>Embedding model</td><td>Vectoriser chunks et requêtes</td><td>sentence-transformers (encodeur)</td></tr>
+    <tr><td>Base vectorielle</td><td>Stocker et rechercher par similarité</td><td>FAISS (Johnson et al., 2019), Pinecone, Chroma</td></tr>
+    <tr><td>Génération</td><td>Produire la réponse finale</td><td>n'importe quel LLM, via le prompt</td></tr>
+  </table></div>
+  <p><b>Limites du RAG :</b> la retrieval peut échouer (passages non pertinents → réponse fondée sur du bruit) ; la fenêtre de contexte limite le nombre de passages injectables ; le modèle peut <b>encore halluciner</b> même avec un contexte pertinent ; et le RAG apporte des <b>connaissances, pas des compétences</b> — il ne remplace pas un fine-tuning pour changer le style ou le comportement.</p>
+
+  <h2>5. Appel d'outils et function calling</h2>
+  <p>Ce qu'un LLM ne peut pas savoir seul : l'heure ou la météo actuelles, un calcul précis sur de grands nombres, l'état d'une base de données, exécuter réellement du code.</p>
+  <pre><code>Utilisateur : "Quel temps fait-il à Paris demain ?"
+Modèle      → { "function": "get_weather",
+                "arguments": {"city": "Paris", "date": "2026-07-31"} }
+Application → exécute réellement la fonction
+            → { "temperature": 22, "condition": "nuageux" }
+Modèle      → "Il devrait faire environ 22 °C et nuageux à Paris demain."</code></pre>
+  <div class="note">
+    <strong>Question de cours classique :</strong> qui exécute la fonction ? <b>L'application appelante</b>. Le LLM décide seulement
+    <em>quand</em> appeler un outil et <em>avec quels arguments</em> ; il ne l'exécute jamais lui-même.
+  </div>
+
+  <h3>Toolformer (Schick et al., 2023, Meta AI)</h3>
+  <p>Annoter manuellement des millions d'exemples « quand appeler quel outil » serait trop coûteux. Méthode <b>auto-supervisée</b> :</p>
+  <ol>
+    <li>Le modèle génère lui-même des appels d'API candidats, insérés dans du texte brut (calculatrice, QA, recherche, calendrier, traduction…)</li>
+    <li>Les appels sont réellement exécutés → on obtient un vrai résultat</li>
+    <li>On compare la <b>perplexité</b> du modèle sur les tokens suivants, avec vs sans le résultat inséré</li>
+    <li>On ne garde l'exemple que si le résultat <b>réduit la perplexité</b> d'une marge minimale ; sinon l'appel est jugé inutile et jeté</li>
+    <li>Le modèle est fine-tuné (SFT classique) sur les exemples filtrés</li>
+  </ol>
+  <p><em>La perplexité</em> = exponentielle de la perte d'entraînement ; elle mesure à quel point le modèle est « surpris » par la suite réelle du texte. Plus elle est basse, plus le modèle attribuait une probabilité élevée aux tokens qui suivent. <b>Aucune annotation humaine.</b></p>
+
+  <h3>Des outils aux agents</h3>
+  <p><b>LLM + outils + boucle de décision = agent.</b> Les APIs modernes (OpenAI, Anthropic, Mistral) exposent nativement le tool use ; le <b>Model Context Protocol (MCP)</b>, ouvert par Anthropic en 2024, standardise la façon dont un modèle découvre et appelle des outils externes. Le function calling est la brique de base — l'enchaînement et la coordination, c'est la séance 5.</p>
+
+  <h2>Auto-test express</h2>
+  <div class="card">
+    <ol>
+      <li>Pourquoi un score MMLU élevé ne garantit-il pas un meilleur modèle ?</li>
+      <li>Différence entre Chatbot Arena et HumanEval ?</li>
+      <li>Citez les trois biais du LLM-as-judge.</li>
+      <li>Que révèle l'expérience de Min et al. (2022) sur les labels aléatoires ?</li>
+      <li>Pourquoi doubler la fenêtre de contexte coûte-t-il plus que double ?</li>
+      <li>À quoi sert le KV-cache ? Et PagedAttention ?</li>
+      <li>Citez une limite du RAG qui persiste même quand la retrieval fonctionne bien.</li>
+      <li>Comment Toolformer décide-t-il qu'un appel d'outil est utile, sans supervision ?</li>
+    </ol>
+    <p style="margin:14px 0 0"><a class="btn" href="qcm.html?s=4">S'entraîner sur la séance 4 →</a></p>
+  </div>
+
+  <footer><a href="seance3.html">← Séance 3</a> · <a href="index.html">Sommaire</a> · <a href="seance5.html">Séance 5 →</a></footer>
+</div>
+</body>
+</html>
